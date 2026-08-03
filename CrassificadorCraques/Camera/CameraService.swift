@@ -27,15 +27,15 @@ enum CameraError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .permissionDenied:
-            "Camera access is off. Enable it in Settings to recognize a player."
+            "O acesso à câmera está desativado. Ative-o em Ajustes para reconhecer um jogador."
         case .permissionRestricted:
-            "Camera access is restricted on this device."
+            "O acesso à câmera está restrito neste dispositivo."
         case .cameraUnavailable:
-            "A camera is not available on this device."
+            "Nenhuma câmera está disponível neste dispositivo."
         case .configurationFailed:
-            "The camera could not be prepared. Please try again."
+            "A câmera não pôde ser preparada. Tente novamente."
         case .noFrameAvailable:
-            "The camera is still preparing an image. Wait a moment and try again."
+            "A câmera ainda está preparando uma imagem. Aguarde um momento e tente novamente."
         }
     }
 }

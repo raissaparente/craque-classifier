@@ -50,7 +50,7 @@ O código não usa a classe Swift gerada pelo Xcode. Ele procura o `.mlmodelc` p
 4. Abra `performClassification` e percorra as etapas numeradas.
 5. Execute no iPhone e permita a câmera.
 6. Aponte para uma foto impressa ou exibida em outro aparelho.
-7. Toque em **Recognize Player** e interprete label e confiança.
+7. Toque em **Reconhecer Jogador** e interprete label e confiança.
 8. Repita com outra foto diante da câmera.
 9. Mostre uma imagem fora das classes e explique o threshold.
 
@@ -73,7 +73,7 @@ Checklist manual em aparelho físico:
 - [ ] Tocar rapidamente várias vezes e confirmar uma única análise.
 - [ ] Testar cada um dos quatro jogadores.
 - [ ] Testar imagem borrada, assunto pequeno, várias pessoas e classe externa.
-- [ ] Testar **Try Again**.
+- [ ] Testar **Tentar Novamente**.
 - [ ] Testar VoiceOver e tamanhos grandes de texto.
 
 ## Simulador
@@ -82,7 +82,7 @@ O simulador normalmente não oferece uma câmera utilizável. Use-o apenas para 
 
 ## Solução de problemas
 
-### O app encerra ao tocar em “Recognize Player”
+### O app encerra ao tocar em “Reconhecer Jogador”
 
 Esse comportamento é intencional quando o modelo obrigatório está ausente. Confira nome do arquivo, opção de cópia e Target Membership. Em **Build Phases > Copy Bundle Resources**, confirme que o modelo pertence ao app.
 

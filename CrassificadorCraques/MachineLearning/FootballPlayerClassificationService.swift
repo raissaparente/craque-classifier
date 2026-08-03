@@ -24,7 +24,6 @@ class FootballPlayerClassificationService {
         self.confidenceThreshold = confidenceThreshold
     }
 
-    /// Ponto de entrada
     func classify(_ image: CapturedImage) async throws -> ClassificationResult {
         let mlModel = try loadModel()
         let visionModel = try adaptModelToVision(mlModel)
@@ -39,12 +38,12 @@ class FootballPlayerClassificationService {
             forResource: "CraqueClassifierModel",
             withExtension: "mlmodelc"
         ) else {
-            throw ClassificationError.message("The model file could not be found in the bundle.")
+            throw ClassificationError.message("O arquivo do modelo não foi encontrado no bundle.")
         }
         do {
             return try MLModel(contentsOf: modelURL)
         } catch {
-            throw ClassificationError.message("The model could not be loaded: \(error.localizedDescription)")
+            throw ClassificationError.message("O modelo não pôde ser carregado: \(error.localizedDescription)")
         }
     }
 
@@ -53,7 +52,7 @@ class FootballPlayerClassificationService {
         do {
             return try VNCoreMLModel(for: mlModel)
         } catch {
-            throw ClassificationError.message("The model could not be adapted for Vision: \(error.localizedDescription)")
+            throw ClassificationError.message("O modelo não pôde ser adaptado para o Vision: \(error.localizedDescription)")
         }
     }
 
@@ -77,16 +76,14 @@ class FootballPlayerClassificationService {
         do {
             try handler.perform([request])
         } catch {
-            throw ClassificationError.message("The image could not be analyzed: \(error.localizedDescription)")
+            throw ClassificationError.message("A imagem não pôde ser analisada: \(error.localizedDescription)")
         }
         
-        
-
         guard let rawResults = request.results else {
-            throw ClassificationError.message("The model did not return any results.")
+            throw ClassificationError.message("O modelo não retornou nenhum resultado.")
         }
         guard let observations = rawResults as? [VNClassificationObservation] else {
-            throw ClassificationError.message("The model returned an unexpected result type. Confirm that it is an image classifier.")
+            throw ClassificationError.message("O modelo retornou um tipo de resultado inesperado. Confirme que ele é um classificador de imagens.")
         }
                         
         return observations
@@ -99,23 +96,20 @@ class FootballPlayerClassificationService {
             (identifier: $0.identifier, confidence: $0.confidence)
         }
         
-        
-        return try Self.interpret(predictions)
+        return try Self.interpretPredictions(predictions)
     }
 
-    
-    //renomear
-    /// Método estático reutilizável, também usado nos testes.
-    static func interpret(
+
+    //Escolher o melhor resultado
+    static func interpretPredictions(
         _ predictions: [(identifier: String, confidence: Float)]
     ) throws -> ClassificationResult {
         
-        
         guard let best = predictions.max(by: { $0.confidence < $1.confidence }) else {
-            throw ClassificationError.message("The model did not return a prediction. Please try another image.")
+            throw ClassificationError.message("O modelo não retornou uma previsão. Tente outra imagem.")
         }
         guard let player = FootballPlayer(rawValue: best.identifier) else {
-            throw ClassificationError.message("The model returned an unsupported label “\(best.identifier)”. Check the model class names.")
+            throw ClassificationError.message("O modelo retornou um rótulo não suportado “\(best.identifier)”. Verifique os nomes das classes do modelo.")
         }
         
         return ClassificationResult(player: player, confidence: Double(best.confidence))

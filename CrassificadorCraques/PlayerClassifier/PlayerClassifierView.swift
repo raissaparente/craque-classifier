@@ -18,21 +18,15 @@ enum ClassificationState: Equatable {
     case failure(String)
 
     static func decision(for result: ClassificationResult, threshold: Double) -> Self {
-        
-        
-        
         if result.confidence >= threshold {
             .result(result)
         } else {
             .unknown(bestMatch: result.player, confidence: result.confidence)
         }
-        
-        
     }
 }
 
 // MARK: - View model
-/// Coordena camera e classificador; nao desenha nenhum elemento visual.
 @MainActor
 final class PlayerClassifierViewModel: ObservableObject {
     @Published private(set) var state: ClassificationState
@@ -113,7 +107,6 @@ final class PlayerClassifierViewModel: ObservableObject {
 }
 
 // MARK: - Tela principal
-
 @MainActor
 struct PlayerClassifierView: View {
     @StateObject private var viewModel: PlayerClassifierViewModel
@@ -157,10 +150,10 @@ struct PlayerClassifierView: View {
 
     private var header: some View {
         VStack(spacing: 8) {
-            Label("Who's the Player?", systemImage: "soccerball")
+            Label("Quem é o Jogador?", systemImage: "soccerball")
                 .font(.largeTitle.bold())
                 .multilineTextAlignment(.center)
-            Text("Point the camera at a photo. The model recognizes four football players.")
+            Text("Aponte a câmera para uma foto. O modelo reconhece quatro jogadores de futebol.")
                 .font(.body)
                 .foregroundStyle(.white.opacity(0.8))
                 .multilineTextAlignment(.center)
@@ -177,19 +170,22 @@ struct PlayerClassifierView: View {
                 CameraPreview(session: viewModel.cameraService.session)
                     .clipShape(RoundedRectangle(cornerRadius: 24))
             case .preparing, .notPrepared:
-                cameraPlaceholder(icon: "camera", message: "Preparing camera…")
+                cameraPlaceholder(icon: "camera", message: "Preparando a câmera…")
             case .unavailable(let message):
                 cameraPlaceholder(icon: "camera.fill", message: message)
             }
 
-            // A moldura e apenas uma recomendacao visual; nao faz deteccao ou recorte de rosto.
             RoundedRectangle(cornerRadius: 18)
-                .stroke(.white.opacity(0.75), style: StrokeStyle(lineWidth: 2, dash: [10, 7]))
+                .stroke(.white.opacity(0.75),
+                        style: StrokeStyle(lineWidth: 2,
+                                           dash: [10, 7])
+                )
                 .padding(34)
         }
         .aspectRatio(4 / 3, contentMode: .fit)
         .clipShape(RoundedRectangle(cornerRadius: 24))
-        .overlay(RoundedRectangle(cornerRadius: 24).stroke(.white.opacity(0.18)))
+        .overlay(RoundedRectangle(cornerRadius: 24)
+        .stroke(.white.opacity(0.18)))
     }
 
     private func cameraPlaceholder(icon: String, message: String) -> some View {
@@ -214,7 +210,7 @@ struct PlayerClassifierView: View {
                 ProgressView()
                     .tint(.white)
                     .controlSize(.large)
-                Text("Analyzing image…")
+                Text("Analisando imagem…")
                     .font(.headline)
             }
             .frame(maxWidth: .infinity)
@@ -223,22 +219,22 @@ struct PlayerClassifierView: View {
         case .result(let result):
             ResultCard(
                 title: result.player.displayName,
-                message: "The model predicts this is the most likely player.",
+                message: "O modelo prevê que este é o jogador mais provável.",
                 confidence: result.confidence,
                 accent: .mint,
                 onTryAgain: viewModel.tryAgain
             )
         case .unknown(let player, let confidence):
             ResultCard(
-                title: "Not sure",
-                message: player.map { "The closest match was \($0.displayName)." } ?? "No reliable match was found.",
+                title: "Não tenho certeza",
+                message: player.map { "A correspondência mais próxima foi \($0.displayName)." } ?? "Nenhuma correspondência confiável foi encontrada.",
                 confidence: confidence,
                 accent: .yellow,
                 onTryAgain: viewModel.tryAgain
             )
         case .failure(let message):
             ResultCard(
-                title: "Please try again",
+                title: "Tente novamente",
                 message: message,
                 confidence: nil,
                 accent: .orange,
@@ -251,7 +247,7 @@ struct PlayerClassifierView: View {
         Button {
             Task { await viewModel.recognizeCameraFrame() }
         } label: {
-            Label("Recognize Player", systemImage: "viewfinder")
+            Label("Reconhecer Jogador", systemImage: "viewfinder")
                 .font(.headline)
                 .frame(maxWidth: .infinity, minHeight: 52)
         }
@@ -262,8 +258,7 @@ struct PlayerClassifierView: View {
     }
 }
 
-// MARK: - Componentes visuais locais
-
+// MARK: - Componentes
 private struct ResultCard: View {
     let title: String
     let message: String
@@ -283,7 +278,7 @@ private struct ResultCard: View {
                 Text(confidence, format: .percent.precision(.fractionLength(1)))
                     .font(.title3.monospacedDigit().bold())
             }
-            Button("Try Again", action: onTryAgain)
+            Button("Tentar Novamente", action: onTryAgain)
                 .buttonStyle(.borderedProminent)
                 .tint(accent)
                 .foregroundStyle(.black)
