@@ -23,33 +23,3 @@ enum FootballPlayer: String, CaseIterable, Equatable, Sendable {
         }
     }
 }
-
-/// Resultado simples devolvido pela camada de aprendizado de maquina.
-struct ClassificationResult: Equatable, Sendable {
-    let player: FootballPlayer
-    let confidence: Double
-}
-
-/// Erros tecnicos conhecidos, convertidos depois em mensagens amigaveis pela tela.
-enum ClassificationError: LocalizedError, Equatable {
-    case invalidModel(String)
-    case emptyResults
-    case unexpectedResultType
-    case unsupportedIdentifier(String)
-    case visionFailed(String)
-
-    var errorDescription: String? {
-        switch self {
-        case .invalidModel(let details):
-            "The model could not be loaded: \(details)"
-        case .emptyResults:
-            "The model did not return a prediction. Please try another image."
-        case .unexpectedResultType:
-            "The model returned an unexpected result type. Confirm that it is an image classifier."
-        case .unsupportedIdentifier(let identifier):
-            "The model returned the unsupported label “\(identifier)”. Check the model class names."
-        case .visionFailed(let details):
-            "The image could not be analyzed: \(details)"
-        }
-    }
-}

@@ -8,106 +8,117 @@ import CoreML
 import Foundation
 import Vision
 
-/// Carrega o modelo e classifica uma imagem somente quando solicitado pela tela.
-final class FootballPlayerClassificationService: @unchecked Sendable {
+enum ClassificationError: Error {
+    case message(String)
+}
+
+struct ClassificationResult: Equatable {
+    let player: FootballPlayer
+    let confidence: Double
+}
+
+class FootballPlayerClassificationService {
     let confidenceThreshold: Double
 
-    init(confidenceThreshold: Double = 0.65) {
+    init(confidenceThreshold: Double = 0.85) {
         self.confidenceThreshold = confidenceThreshold
     }
 
-    /// Executa o trabalho pesado fora da Main Actor para nao travar a interface.
+    /// Ponto de entrada
     func classify(_ image: CapturedImage) async throws -> ClassificationResult {
-        try await withCheckedThrowingContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                do {
-                    continuation.resume(returning: try self.performClassification(image))
-                } catch {
-                    continuation.resume(throwing: error)
-                }
-            }
+        let mlModel = try loadModel()
+        let visionModel = try adaptModelToVision(mlModel)
+        let request = makeClassificationRequest(using: visionModel)
+        let observations = try performRequest(request, on: image)
+        return try interpret(observations)
+    }
+
+    // MARK: 1 — Carregar o modelo
+    private func loadModel() throws -> MLModel {
+        guard let modelURL = Bundle.main.url(
+            forResource: "CraqueClassifierModel",
+            withExtension: "mlmodelc"
+        ) else {
+            throw ClassificationError.message("The model file could not be found in the bundle.")
+        }
+        do {
+            return try MLModel(contentsOf: modelURL)
+        } catch {
+            throw ClassificationError.message("The model could not be loaded: \(error.localizedDescription)")
         }
     }
 
-    private func performClassification(_ image: CapturedImage) throws -> ClassificationResult {
-        // MARK: Etapa 1 - carregar o modelo
-
-        // O Xcode transforma .mlmodel em .mlmodelc durante a compilacao.
-        // O force unwrap e intencional nesta versao didatica: o modelo e um
-        // recurso obrigatorio e uma configuracao incompleta deve falhar cedo.
-        let modelURL = Bundle.main.url(
-            forResource: "CraqueClassifierModel",
-            withExtension: "mlmodelc"
-        )!
-
-        let mlModel: MLModel
+    // MARK: 2 — Adaptar Core ML para Vision
+    private func adaptModelToVision(_ mlModel: MLModel) throws -> VNCoreMLModel {
         do {
-            mlModel = try MLModel(contentsOf: modelURL)
+            return try VNCoreMLModel(for: mlModel)
         } catch {
-            throw ClassificationError.invalidModel(error.localizedDescription)
+            throw ClassificationError.message("The model could not be adapted for Vision: \(error.localizedDescription)")
         }
+    }
 
-        // MARK: Etapa 2 - adaptar Core ML para Vision
-
-        // VNCoreMLModel permite que Vision cuide da preparacao da imagem e
-        // devolva observacoes de classificacao padronizadas.
-        let visionModel: VNCoreMLModel
-        do {
-            visionModel = try VNCoreMLModel(for: mlModel)
-        } catch {
-            throw ClassificationError.invalidModel(error.localizedDescription)
-        }
-
-        // MARK: Etapa 3 - criar a requisicao
-
+    // MARK: 3 — Criar a requisição
+    private func makeClassificationRequest(using visionModel: VNCoreMLModel) -> VNCoreMLRequest {
         let request = VNCoreMLRequest(model: visionModel)
-
-        // centerCrop preserva a proporcao e recorta as bordas. E uma escolha
-        // apropriada quando um unico jogador ocupa a area central recomendada.
         request.imageCropAndScaleOption = .centerCrop
+        return request
+    }
 
-        // MARK: Etapa 4 - executar Vision com a orientacao correta
-
+    // MARK: 4 — Executar a requisição com a imagem
+    private func performRequest(
+        _ request: VNCoreMLRequest,
+        on image: CapturedImage
+    ) throws -> [VNClassificationObservation] {
         let handler = VNImageRequestHandler(
             cgImage: image.cgImage,
             orientation: image.orientation,
             options: [:]
         )
-
         do {
             try handler.perform([request])
         } catch {
-            throw ClassificationError.visionFailed(error.localizedDescription)
+            throw ClassificationError.message("The image could not be analyzed: \(error.localizedDescription)")
         }
+        
+        
 
-        // MARK: Etapa 5 - ler a melhor previsao
-
-        // Um classificador de imagens usado pelo Vision deve produzir
-        // VNClassificationObservation. Outro tipo indica um modelo incompatível.
         guard let rawResults = request.results else {
-            throw ClassificationError.emptyResults
+            throw ClassificationError.message("The model did not return any results.")
         }
         guard let observations = rawResults as? [VNClassificationObservation] else {
-            throw ClassificationError.unexpectedResultType
+            throw ClassificationError.message("The model returned an unexpected result type. Confirm that it is an image classifier.")
         }
-
-        return try Self.interpret(
-            observations.map { ($0.identifier, $0.confidence) }
-        )
+                        
+        return observations
+        
     }
 
-    /// Separar apenas a interpretacao deixa os casos de erro testaveis sem um modelo real.
-    static func interpret(_ predictions: [(identifier: String, confidence: Float)]) throws -> ClassificationResult {
+    // MARK: Etapa 5 — Interpretar as observações
+    private func interpret(_ observations: [VNClassificationObservation]) throws -> ClassificationResult {
+        let predictions = observations.map {
+            (identifier: $0.identifier, confidence: $0.confidence)
+        }
+        
+        
+        return try Self.interpret(predictions)
+    }
+
+    
+    //renomear
+    /// Método estático reutilizável, também usado nos testes.
+    static func interpret(
+        _ predictions: [(identifier: String, confidence: Float)]
+    ) throws -> ClassificationResult {
+        
+        
         guard let best = predictions.max(by: { $0.confidence < $1.confidence }) else {
-            throw ClassificationError.emptyResults
+            throw ClassificationError.message("The model did not return a prediction. Please try another image.")
         }
-
-        // A conversao explicita impede que uma label inesperada seja tratada como
-        // um dos quatro jogadores silenciosamente.
         guard let player = FootballPlayer(rawValue: best.identifier) else {
-            throw ClassificationError.unsupportedIdentifier(best.identifier)
+            throw ClassificationError.message("The model returned an unsupported label “\(best.identifier)”. Check the model class names.")
         }
-
+        
         return ClassificationResult(player: player, confidence: Double(best.confidence))
+                
     }
 }

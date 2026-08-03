@@ -10,8 +10,6 @@ import Combine
 import SwiftUI
 
 // MARK: - Estados apresentados pela tela
-
-/// Um enum evita combinacoes impossiveis, como carregamento e resultado ao mesmo tempo.
 enum ClassificationState: Equatable {
     case idle
     case analyzing
@@ -19,18 +17,21 @@ enum ClassificationState: Equatable {
     case unknown(bestMatch: FootballPlayer?, confidence: Double?)
     case failure(String)
 
-    /// Esta funcao torna explicito que a incerteza pertence ao app, nao ao modelo.
     static func decision(for result: ClassificationResult, threshold: Double) -> Self {
+        
+        
+        
         if result.confidence >= threshold {
             .result(result)
         } else {
             .unknown(bestMatch: result.player, confidence: result.confidence)
         }
+        
+        
     }
 }
 
 // MARK: - View model
-
 /// Coordena camera e classificador; nao desenha nenhum elemento visual.
 @MainActor
 final class PlayerClassifierViewModel: ObservableObject {
@@ -92,8 +93,6 @@ final class PlayerClassifierViewModel: ObservableObject {
         do {
             let result = try await classificationService.classify(image)
 
-            // O modelo sempre escolhe uma classe conhecida. O threshold nao e
-            // uma quinta classe: e uma decisao do aplicativo sobre quando hesitar.
             state = .decision(
                 for: result,
                 threshold: classificationService.confidenceThreshold
