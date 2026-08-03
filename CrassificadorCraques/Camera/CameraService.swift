@@ -1,13 +1,11 @@
 //
-// Este arquivo concentra todo o acesso ao AVFoundation. Ele pede permissao,
-// configura a sessao e guarda o frame mais recente. Nao conhece jogadores,
-// Core ML ou estados visuais da tela.
+// Este arquivo concentra todo o acesso ao AVFoundation: permissao, sessao e
+// captura de foto. A foto e tirada so quando o usuario toca no botao; nao ha
+// pipeline de video, filas extras ou frames guardados.
 //
 
 import AVFoundation
-import CoreImage
 import Foundation
-import ImageIO
 import UIKit
 
 /// Imagem e orientacao viajam juntas para que Vision interprete os pixels corretamente.
@@ -19,94 +17,55 @@ struct CapturedImage: @unchecked Sendable {
 /// Falhas de camera que a camada de interface pode apresentar de forma amigavel.
 enum CameraError: LocalizedError, Equatable {
     case permissionDenied
-    case permissionRestricted
-    case cameraUnavailable
-    case configurationFailed
-    case noFrameAvailable
+    case unavailable
+    case captureFailed
 
     var errorDescription: String? {
         switch self {
         case .permissionDenied:
             "O acesso à câmera está desativado. Ative-o em Ajustes para reconhecer um jogador."
-        case .permissionRestricted:
-            "O acesso à câmera está restrito neste dispositivo."
-        case .cameraUnavailable:
+        case .unavailable:
             "Nenhuma câmera está disponível neste dispositivo."
-        case .configurationFailed:
-            "A câmera não pôde ser preparada. Tente novamente."
-        case .noFrameAvailable:
-            "A câmera ainda está preparando uma imagem. Aguarde um momento e tente novamente."
+        case .captureFailed:
+            "Não foi possível capturar a foto. Tente novamente."
         }
     }
 }
 
-/// Servico pequeno de camera baseado no frame mais recente do video preview.
-final class CameraService: NSObject, ObservableObject, @unchecked Sendable {
+/// Servico pequeno de camera: pede permissao, configura a sessao e captura uma foto.
+final class CameraService: NSObject, @unchecked Sendable {
     enum Status: Equatable {
-        case notPrepared
         case preparing
         case ready
-        case unavailable(String)
+        case failed(String)
     }
 
     let session = AVCaptureSession()
-    @Published private(set) var status: Status = .notPrepared
+    private(set) var status: Status = .preparing
 
-    private let sessionQueue = DispatchQueue(label: "camera.session.queue")
-    private let videoQueue = DispatchQueue(label: "camera.video.queue")
-    private let frameLock = NSLock()
-    private let ciContext = CIContext()
-    private let videoOutput = AVCaptureVideoDataOutput()
-    private var latestImage: CapturedImage?
-    private var isConfigured = false
+    private let photoOutput = AVCapturePhotoOutput()
+    private var continuation: CheckedContinuation<CapturedImage, Error>?
 
-    /// Interpreta o estado atual de permissao antes de tocar no hardware.
+    /// Permissao, configuracao e inicio da sessao em um unico passo async.
     func prepare() async {
-        await MainActor.run { status = .preparing }
-
-        switch AVCaptureDevice.authorizationStatus(for: .video) {
-        case .authorized:
-            await configureIfNeeded()
-        case .notDetermined:
-            let granted = await AVCaptureDevice.requestAccess(for: .video)
-            if granted {
-                await configureIfNeeded()
-            } else {
-                publish(.unavailable(CameraError.permissionDenied.localizedDescription))
-            }
-        case .denied:
-            publish(.unavailable(CameraError.permissionDenied.localizedDescription))
-        case .restricted:
-            publish(.unavailable(CameraError.permissionRestricted.localizedDescription))
-        @unknown default:
-            publish(.unavailable(CameraError.cameraUnavailable.localizedDescription))
+        status = .preparing
+        guard await requestPermission() else {
+            status = .failed(CameraError.permissionDenied.localizedDescription)
+            return
         }
+        guard configureSession() else {
+            status = .failed(CameraError.unavailable.localizedDescription)
+            return
+        }
+        await session.startRunning()
+        status = .ready
     }
 
-    /// Configurar e iniciar AVCaptureSession pode bloquear; por isso ocorre na fila dedicada.
-    private func configureIfNeeded() async {
-        await withCheckedContinuation { continuation in
-            sessionQueue.async { [weak self] in
-                guard let self else {
-                    continuation.resume()
-                    return
-                }
-
-                if !self.isConfigured {
-                    guard self.configureSession() else {
-                        self.publish(.unavailable(CameraError.configurationFailed.localizedDescription))
-                        continuation.resume()
-                        return
-                    }
-                    self.isConfigured = true
-                }
-
-                if !self.session.isRunning {
-                    self.session.startRunning()
-                }
-                self.publish(.ready)
-                continuation.resume()
-            }
+    private func requestPermission() async -> Bool {
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized: true
+        case .notDetermined: await AVCaptureDevice.requestAccess(for: .video)
+        default: false
         }
     }
 
@@ -114,86 +73,62 @@ final class CameraService: NSObject, ObservableObject, @unchecked Sendable {
         guard let camera = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back),
               let input = try? AVCaptureDeviceInput(device: camera),
               session.canAddInput(input),
-              session.canAddOutput(videoOutput) else {
-            publish(.unavailable(CameraError.cameraUnavailable.localizedDescription))
+              session.canAddOutput(photoOutput) else {
             return false
         }
-
         session.beginConfiguration()
         session.sessionPreset = .photo
         session.addInput(input)
-
-        // O descarte de frames atrasados mantem apenas uma imagem atual para o botao.
-        videoOutput.alwaysDiscardsLateVideoFrames = true
-        videoOutput.videoSettings = [
-            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
-        ]
-        videoOutput.setSampleBufferDelegate(self, queue: videoQueue)
-        session.addOutput(videoOutput)
+        session.addOutput(photoOutput)
         session.commitConfiguration()
         return true
     }
 
-    func start() {
-        guard isConfigured else { return }
-        sessionQueue.async { [weak self] in
-            guard let self, !self.session.isRunning else { return }
-            self.session.startRunning()
+    /// Captura uma foto e aguarda o delegate entregar o frame processado.
+    func capturePhoto() async throws -> CapturedImage {
+        try await withCheckedThrowingContinuation { continuation in
+            self.continuation = continuation
+            photoOutput.capturePhoto(with: AVCapturePhotoSettings(), delegate: self)
         }
-    }
-
-    func stop() {
-        sessionQueue.async { [weak self] in
-            guard let self, self.session.isRunning else { return }
-            self.session.stopRunning()
-        }
-    }
-
-    /// Retorna uma copia segura da ultima imagem produzida pelo delegate.
-    func currentImage() throws -> CapturedImage {
-        frameLock.lock()
-        defer { frameLock.unlock() }
-        guard let latestImage else { throw CameraError.noFrameAvailable }
-        return latestImage
-    }
-
-    private func publish(_ newStatus: Status) {
-        DispatchQueue.main.async { [weak self] in self?.status = newStatus }
     }
 }
 
-extension CameraService: AVCaptureVideoDataOutputSampleBufferDelegate {
-    func captureOutput(
-        _ output: AVCaptureOutput,
-        didOutput sampleBuffer: CMSampleBuffer,
-        from connection: AVCaptureConnection
+extension CameraService: AVCapturePhotoCaptureDelegate {
+    func photoOutput(
+        _ output: AVCapturePhotoOutput,
+        didFinishProcessingPhoto photo: AVCapturePhoto,
+        error: Error?
     ) {
-        guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer),
-              let cgImage = ciContext.createCGImage(CIImage(cvPixelBuffer: pixelBuffer), from: CIImage(cvPixelBuffer: pixelBuffer).extent) else {
-            return
+        defer { continuation = nil }
+        if let error {
+            continuation?.resume(throwing: error)
+        } else if let data = photo.fileDataRepresentation(),
+                  let image = UIImage(data: data),
+                  let cgImage = image.cgImage {
+            continuation?.resume(
+                returning: CapturedImage(
+                    cgImage: cgImage,
+                    orientation: image.imageOrientation.cgImagePropertyOrientation
+                )
+            )
+        } else {
+            continuation?.resume(throwing: CameraError.captureFailed)
         }
-
-        // O buffer da camera traseira chega na orientacao fisica do sensor.
-        // Vision recebe a orientacao atual e corrige a leitura sem recriar pixels.
-        let image = CapturedImage(
-            cgImage: cgImage,
-            orientation: UIDevice.current.orientation.visionOrientationForBackCamera
-        )
-        frameLock.lock()
-        latestImage = image
-        frameLock.unlock()
     }
 }
 
-private extension UIDeviceOrientation {
-    /// Mapeamento para a camera traseira; faceUp/unknown preservam o padrao retrato.
-    var visionOrientationForBackCamera: CGImagePropertyOrientation {
+private extension UIImage.Orientation {
+
+    var cgImagePropertyOrientation: CGImagePropertyOrientation {
         switch self {
-        case .portrait: .right
-        case .portraitUpsideDown: .left
-        case .landscapeLeft: .up
-        case .landscapeRight: .down
-        default: .right
+        case .up: .up
+        case .down: .down
+        case .left: .left
+        case .right: .right
+        case .upMirrored: .upMirrored
+        case .downMirrored: .downMirrored
+        case .leftMirrored: .leftMirrored
+        case .rightMirrored: .rightMirrored
         }
     }
 }

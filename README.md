@@ -10,13 +10,15 @@ Aplicativo didático em SwiftUI que demonstra o caminho completo de um frame da 
 - iOS 17.0 ou mais recente.
 - Dispositivo físico para testar a câmera.
 - Nenhuma biblioteca externa, backend ou conexão de rede.
+- App travado em retrato para simplificar o preview da câmera e a orientação enviada ao Vision.
+- Captura de foto sob demanda: o botão captura e classifica, sem pipeline de vídeo contínuo.
 - Threshold demonstrativo de 65%, configurado em `FootballPlayerClassificationService`.
 - `.centerCrop` para preservar a proporção e priorizar o assunto central. Ajuste essa opção se o treinamento do modelo usar outro pré-processamento.
 
 ## Estrutura para a aula
 
 - `PlayerClassifierView.swift`: tela, estados e view model no mesmo arquivo.
-- `CameraService.swift`: autorização, sessão e frame mais recente.
+- `CameraService.swift`: autorização, sessão e captura de foto.
 - `CameraPreview.swift`: ponte pequena entre AVFoundation e SwiftUI.
 - `FootballPlayer.swift`: labels, nomes, resultado e erros.
 - `FootballPlayerClassificationService.swift`: pipeline Core ML/Vision que deve ser o centro da explicação.
@@ -68,7 +70,7 @@ Checklist manual em aparelho físico:
 
 - [ ] Aceitar, negar e restringir a permissão da câmera.
 - [ ] Aguardar o preview antes de reconhecer.
-- [ ] Girar o aparelho e conferir preview e resultado.
+- [ ] Girar o aparelho e confirmar que o app permanece em retrato com o preview correto.
 - [ ] Enviar o app ao background e retornar.
 - [ ] Tocar rapidamente várias vezes e confirmar uma única análise.
 - [ ] Testar cada um dos quatro jogadores.

@@ -6,7 +6,6 @@
 //
 
 import AVFoundation
-import Combine
 import SwiftUI
 
 // MARK: - Estados apresentados pela tela
@@ -28,29 +27,13 @@ enum ClassificationState: Equatable {
 
 // MARK: - View model
 @MainActor
-final class PlayerClassifierViewModel: ObservableObject {
-    @Published private(set) var state: ClassificationState
-    @Published private(set) var cameraStatus: CameraService.Status
+@Observable
+class PlayerClassifierViewModel {
+    private(set) var state: ClassificationState = .idle
+    private(set) var cameraStatus: CameraService.Status = .preparing
 
-    let cameraService: CameraService
-
-    private let classificationService: FootballPlayerClassificationService
-    private var subscriptions = Set<AnyCancellable>()
-
-    init() {
-        let cameraService = CameraService()
-        self.cameraService = cameraService
-        self.classificationService = FootballPlayerClassificationService()
-        self.state = .idle
-        self.cameraStatus = cameraService.status
-
-        // O servico publica apenas o estado da camera. O view model converte essa
-        // mudanca em uma atualizacao observavel pela tela.
-        cameraService.$status
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] in self?.cameraStatus = $0 }
-            .store(in: &subscriptions)
-    }
+    let cameraService = CameraService()
+    private let classificationService = FootballPlayerClassificationService()
 
     var isAnalyzing: Bool { state == .analyzing }
 
@@ -60,61 +43,33 @@ final class PlayerClassifierViewModel: ObservableObject {
 
     func prepareCamera() async {
         await cameraService.prepare()
-    }
-
-    func sceneBecameActive() {
-        cameraService.start()
-    }
-
-    func sceneBecameInactive() {
-        cameraService.stop()
+        cameraStatus = cameraService.status
     }
 
     /// O guard e a desabilitacao do botao impedem duas inferencias simultaneas.
-    func recognizeCameraFrame() async {
+    func captureAndClassify() async {
         guard !isAnalyzing else { return }
-        do {
-            let image = try cameraService.currentImage()
-            await classify(image)
-        } catch {
-            show(error)
-        }
-    }
-
-    private func classify(_ image: CapturedImage) async {
         state = .analyzing
-
         do {
+            let image = try await cameraService.capturePhoto()
             let result = try await classificationService.classify(image)
-
             state = .decision(
                 for: result,
                 threshold: classificationService.confidenceThreshold
             )
         } catch {
-            show(error)
+            state = .failure(error.localizedDescription)
         }
     }
 
     func tryAgain() {
         state = .idle
-        cameraService.start()
-    }
-
-    private func show(_ error: Error) {
-        state = .failure(error.localizedDescription)
     }
 }
 
 // MARK: - Tela principal
-@MainActor
 struct PlayerClassifierView: View {
-    @StateObject private var viewModel: PlayerClassifierViewModel
-    @Environment(\.scenePhase) private var scenePhase
-
-    init() {
-        _viewModel = StateObject(wrappedValue: PlayerClassifierViewModel())
-    }
+    @State private var viewModel = PlayerClassifierViewModel()
 
     var body: some View {
         ZStack {
@@ -139,13 +94,6 @@ struct PlayerClassifierView: View {
         }
         .foregroundStyle(.white)
         .task { await viewModel.prepareCamera() }
-        .onChange(of: scenePhase) { _, phase in
-            switch phase {
-            case .active: viewModel.sceneBecameActive()
-            case .inactive, .background: viewModel.sceneBecameInactive()
-            @unknown default: break
-            }
-        }
     }
 
     private var header: some View {
@@ -169,9 +117,9 @@ struct PlayerClassifierView: View {
             case .ready:
                 CameraPreview(session: viewModel.cameraService.session)
                     .clipShape(RoundedRectangle(cornerRadius: 24))
-            case .preparing, .notPrepared:
+            case .preparing:
                 cameraPlaceholder(icon: "camera", message: "Preparando a câmera…")
-            case .unavailable(let message):
+            case .failed(let message):
                 cameraPlaceholder(icon: "camera.fill", message: message)
             }
 
@@ -245,7 +193,7 @@ struct PlayerClassifierView: View {
 
     private var inputButtons: some View {
         Button {
-            Task { await viewModel.recognizeCameraFrame() }
+            Task { await viewModel.captureAndClassify() }
         } label: {
             Label("Reconhecer Jogador", systemImage: "viewfinder")
                 .font(.headline)

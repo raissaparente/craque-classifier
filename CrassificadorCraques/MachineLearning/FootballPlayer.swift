@@ -1,7 +1,4 @@
-//
-// Este arquivo reune os pequenos tipos do dominio. Eles traduzem a linguagem do
-// modelo (labels e probabilidades) para a linguagem apresentada pela interface.
-//
+
 
 import Foundation
 

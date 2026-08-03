@@ -22,34 +22,13 @@ struct CameraPreview: UIViewRepresentable {
     }
 }
 
+/// Trocar a classe do layer e o suficiente para o preview acompanhar o tamanho
+/// da view automaticamente. O app e travado em retrato, entao nao ha rotacao
+/// extra para tratar aqui.
 final class PreviewView: UIView {
     override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
 
     var previewLayer: AVCaptureVideoPreviewLayer {
         layer as! AVCaptureVideoPreviewLayer
-    }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        updatePreviewRotation()
-    }
-
-    /// A rotacao do preview e visual; a orientacao enviada ao Vision e tratada
-    /// separadamente no CameraService porque sao duas saidas diferentes.
-    private func updatePreviewRotation() {
-        guard let connection = previewLayer.connection,
-              connection.isVideoRotationAngleSupported(interfaceRotationAngle) else {
-            return
-        }
-        connection.videoRotationAngle = interfaceRotationAngle
-    }
-
-    private var interfaceRotationAngle: CGFloat {
-        switch window?.windowScene?.interfaceOrientation {
-        case .portrait: 90
-        case .portraitUpsideDown: 270
-        case .landscapeRight: 180
-        default: 0
-        }
     }
 }
