@@ -19,6 +19,7 @@ enum ClassificationState: Equatable {
     case unknown(bestMatch: FootballPlayer?, confidence: Double?)
     case failure(String)
 
+    //Veja que o filtro do threshold de confiança está sendo aplicado aqui
     static func decision(for result: ClassificationResult, threshold: Double) -> Self {
         if result.confidence >= threshold {
             .result(result)
