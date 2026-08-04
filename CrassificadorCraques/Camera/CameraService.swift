@@ -1,20 +1,21 @@
 //
-// Este arquivo concentra todo o acesso ao AVFoundation: permissao, sessao e
-// captura de foto. A foto e tirada so quando o usuario toca no botao; nao ha
-// pipeline de video, filas extras ou frames guardados.
+//  CameraService.swift
+//  CrassificadorCraques
+//
+//  Created by Raissa Parente on 23/07/26.
+//
+// Cuida da câmera: permissão, configuração da sessão e captura da foto.
 //
 
 import AVFoundation
 import Foundation
 import UIKit
 
-/// Imagem e orientacao viajam juntas para que Vision interprete os pixels corretamente.
 struct CapturedImage: @unchecked Sendable {
     let cgImage: CGImage
     let orientation: CGImagePropertyOrientation
 }
 
-/// Falhas de camera que a camada de interface pode apresentar de forma amigavel.
 enum CameraError: LocalizedError, Equatable {
     case permissionDenied
     case unavailable
@@ -32,8 +33,7 @@ enum CameraError: LocalizedError, Equatable {
     }
 }
 
-/// Servico pequeno de camera: pede permissao, configura a sessao e captura uma foto.
-final class CameraService: NSObject, @unchecked Sendable {
+class CameraService: NSObject, @unchecked Sendable {
     enum Status: Equatable {
         case preparing
         case ready
@@ -46,7 +46,6 @@ final class CameraService: NSObject, @unchecked Sendable {
     private let photoOutput = AVCapturePhotoOutput()
     private var continuation: CheckedContinuation<CapturedImage, Error>?
 
-    /// Permissao, configuracao e inicio da sessao em um unico passo async.
     func prepare() async {
         status = .preparing
         guard await requestPermission() else {
@@ -84,7 +83,6 @@ final class CameraService: NSObject, @unchecked Sendable {
         return true
     }
 
-    /// Captura uma foto e aguarda o delegate entregar o frame processado.
     func capturePhoto() async throws -> CapturedImage {
         try await withCheckedThrowingContinuation { continuation in
             self.continuation = continuation

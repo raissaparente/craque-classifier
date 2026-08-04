@@ -1,4 +1,11 @@
-
+//
+//  FootballPlayer.swift
+//  CrassificadorCraques
+//
+//  Created by Raissa Parente on 23/07/26.
+//
+// Define os 4 jogadores que o modelo reconhece e seus nomes para exibir na tela.
+//
 
 import Foundation
 

@@ -1,6 +1,10 @@
 //
-// SwiftUI nao possui um preview nativo para AVCaptureSession. Este adaptador
-// envolve AVCaptureVideoPreviewLayer e nao contem regras de camera ou ML.
+//  CameraPreview.swift
+//  CrassificadorCraques
+//
+//  Created by Raissa Parente on 23/07/26.
+//
+// Adapta o preview da câmera (AVCaptureVideoPreviewLayer) para o SwiftUI.
 //
 
 import AVFoundation
@@ -22,9 +26,6 @@ struct CameraPreview: UIViewRepresentable {
     }
 }
 
-/// Trocar a classe do layer e o suficiente para o preview acompanhar o tamanho
-/// da view automaticamente. O app e travado em retrato, entao nao ha rotacao
-/// extra para tratar aqui.
 final class PreviewView: UIView {
     override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
 

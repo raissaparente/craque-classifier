@@ -1,18 +1,21 @@
 //
-// Este arquivo mantem a tela, seu estado e seu view model juntos de proposito.
-// Assim, os estudantes acompanham em um unico lugar o caminho entre o toque no
-// botao, a chamada dos servicos e a atualizacao da interface. Camera e Vision
-// continuam separados porque sao responsabilidades tecnicas diferentes.
+//  PlayerClassifierView.swift
+//  CrassificadorCraques
+//
+//  Created by Raissa Parente on 23/07/26.
+//
+// Tela principal
 //
 
 import AVFoundation
 import SwiftUI
+import Observation
 
 // MARK: - Estados apresentados pela tela
 enum ClassificationState: Equatable {
     case idle
     case analyzing
-    case result(ClassificationResult)
+    case result(ClassificationResult) //ATENÇÃO: O resultado da análise já está embutido aqui no estado
     case unknown(bestMatch: FootballPlayer?, confidence: Double?)
     case failure(String)
 
@@ -29,8 +32,8 @@ enum ClassificationState: Equatable {
 @MainActor
 @Observable
 class PlayerClassifierViewModel {
-    private(set) var state: ClassificationState = .idle
-    private(set) var cameraStatus: CameraService.Status = .preparing
+    var state: ClassificationState = .idle
+    var cameraStatus: CameraService.Status = .preparing
 
     let cameraService = CameraService()
     private let classificationService = FootballPlayerClassificationService()
@@ -46,7 +49,7 @@ class PlayerClassifierViewModel {
         cameraStatus = cameraService.status
     }
 
-    /// O guard e a desabilitacao do botao impedem duas inferencias simultaneas.
+    //MARK: Função principal pra captura e análise de foto
     func captureAndClassify() async {
         guard !isAnalyzing else { return }
         state = .analyzing
@@ -193,7 +196,9 @@ struct PlayerClassifierView: View {
 
     private var inputButtons: some View {
         Button {
-            Task { await viewModel.captureAndClassify() }
+            Task {
+                await viewModel.captureAndClassify()
+            }
         } label: {
             Label("Reconhecer Jogador", systemImage: "viewfinder")
                 .font(.headline)

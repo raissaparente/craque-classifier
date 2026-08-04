@@ -1,7 +1,10 @@
 //
-// Este e o principal arquivo didatico do workshop. Ele deixa visivel toda a
-// sequencia Core ML -> Vision -> resultado de dominio. Evite esconder estas
-// etapas em abstracoes genericas: elas sao o conteudo central da aula.
+//  FootballPlayerClassificationService.swift
+//  CrassificadorCraques
+//
+//  Created by Raissa Parente on 23/07/26.
+//
+// Carrega o modelo Core ML, analisa a foto com Vision e decide qual jogador foi reconhecido.
 //
 
 import CoreML
